@@ -69,7 +69,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 - **Strict headers.** CSP, no framing, no referrer, no third-party assets.
 - **Chrome stays private.** The DevTools port stays on loopback, and only this server talks to it.
 
-Put it behind [Tailscale](https://tailscale.com) (or another private network) and you can open it from anywhere without exposing anything publicly.
+Put it behind [Tailscale](https://tailscale.com) (or another private network) and you can open it from anywhere without exposing anything publicly. With [Tailscale Serve](https://tailscale.com/kb/1312/serve) it also gets a name and https: run `tailscale serve --bg 8335` and set `serveHost` to that name. On Linux, see [docs/linux.md](docs/linux.md).
 
 ## Install (macOS)
 
@@ -141,6 +141,8 @@ If the capture helper can't see the agent's session (for example the agent user 
 | `takeoverIdleSec` | `180` | control returns automatically after this long without input |
 | `fullConsole` | `false` | enable the Runtime domain for full console capture (see above) |
 | `activityDays` | `7` | days of JSONL activity logs to keep |
+| `serveHost` | | the name Tailscale Serve publishes Tab Live under, for example `box.your-tailnet.ts.net`. Wrong codes are then counted per device. The variable is `TAB_LIVE_SERVE_HOST` |
+| `tailnetOnly` | `false` | drop connections that come from neither this machine nor the tailnet. The variable is `TAB_LIVE_TAILNET_ONLY` |
 
 ## API
 

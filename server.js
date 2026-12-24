@@ -3,6 +3,7 @@
 // Serves a PWA, streams the active tab over WebSocket, and lets a human take over.
 import http from 'node:http';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -36,6 +37,8 @@ function loadConfig() {
     logDir: env.TAB_LIVE_LOG_DIR || file.logDir || path.join(HOME, 'Library', 'Logs', 'tab-live'),
     activityDays: num(env.TAB_LIVE_ACTIVITY_DAYS ?? file.activityDays, 7),
     allowAnyHost: String(env.TAB_LIVE_ALLOW_ANY_HOST ?? file.allowAnyHost ?? 'false') === 'true',
+    serveHost: (env.TAB_LIVE_SERVE_HOST || file.serveHost || '').toLowerCase(),
+    tailnetOnly: String(env.TAB_LIVE_TAILNET_ONLY ?? file.tailnetOnly ?? 'false') === 'true',
   };
   for (const h of c.hosts) {
     if (h === '0.0.0.0' || h === '::' || h === '*') {
@@ -220,8 +223,14 @@ const allowedHosts = new Set();
 for (const h of cfg.hosts) { allowedHosts.add(`${h}:${cfg.port}`); }
 allowedHosts.add(`localhost:${cfg.port}`);
 for (const h of (process.env.TAB_LIVE_EXTRA_HOSTNAMES || '').split(',').filter(Boolean)) allowedHosts.add(h.includes(':') ? h : `${h}:${cfg.port}`);
+if (cfg.serveHost) allowedHosts.add(cfg.serveHost); // as the browser sends it: no port behind https on 443
 function hostOk(req) { return cfg.allowAnyHost || allowedHosts.has(String(req.headers.host || '').toLowerCase()); }
-function ipOf(req) { return req.socket.remoteAddress || '?'; }
+// Tailscale Serve connects from loopback and overwrites X-Forwarded-For with the device's address. Without it, one
+// device guessing codes would lock out all the others.
+function ipOf(req) {
+  const ip = req.socket.remoteAddress || '?';
+  return (cfg.serveHost && /^((::ffff:)?127\.|::1$)/.test(ip) && req.headers['x-forwarded-for']) || ip;
+}
 
 function send(res, code, body, type = 'application/json', extra = {}) {
   res.writeHead(code, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, SEC_HEADERS, extra));
@@ -403,9 +412,16 @@ function onClient(ws, req) {
 setInterval(() => { for (const c of clients) { if (c.ws.readyState === 1) c.ws.ping(); } }, 15_000).unref();
 
 // ------------------------------------------------------------------ listen (retry each address: a VPN address may come up after boot)
+const nearby = new net.BlockList(); // this machine, and the ranges Tailscale gives its devices
+nearby.addSubnet('127.0.0.0', 8); nearby.addAddress('::1', 'ipv6');
+nearby.addSubnet('100.64.0.0', 10); nearby.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
 function listenOn(host) {
   const srv = host === cfg.hosts[0] ? server : http.createServer(server.listeners('request')[0]);
   if (srv !== server) srv.on('upgrade', (...a) => server.emit('upgrade', ...a));
+  if (cfg.tailnetOnly) srv.on('connection', (s) => {
+    const ip = String(s.remoteAddress);
+    if (!nearby.check(ip, ip.includes(':') ? 'ipv6' : 'ipv4')) s.destroy();
+  });
   const attempt = () => {
     srv.once('error', (e) => {
       log(`cannot listen on ${host}:${cfg.port} (${e.code}); retrying in 5s`);
