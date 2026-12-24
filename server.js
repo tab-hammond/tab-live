@@ -327,11 +327,18 @@ const server = http.createServer(async (req, res) => {
 // ------------------------------------------------------------------ WebSocket
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 64 * 1024 });
 let nextClient = 1;
+// A browser says which page opens a WebSocket. A script sends no Origin.
+function originOk(req) {
+  const o = req.headers.origin;
+  if (o === undefined || cfg.allowAnyHost) return true;
+  try { return new URL(o).host === String(req.headers.host).toLowerCase(); } catch { return false; }
+}
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
   const ip = ipOf(req);
-  if (url.pathname !== '/ws' || !hostOk(req) || throttled(ip) || !tokenOk(url.searchParams.get('t'))) {
-    if (url.pathname === '/ws') noteFailure(ip);
+  const allowed = url.pathname === '/ws' && hostOk(req) && originOk(req) && !throttled(ip);
+  if (!allowed || !tokenOk(url.searchParams.get('t'))) {
+    if (allowed) noteFailure(ip); // only a wrong code counts: not another page's socket, nor a retry during the lockout
     socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); return;
   }
   failures.delete(ip);

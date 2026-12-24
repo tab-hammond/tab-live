@@ -27,10 +27,13 @@
     const ok = await fetch('api/state', { headers: { Authorization: 'Bearer ' + t } }).then((r) => r.ok).catch(() => false);
     if (!ok) return showLogin(true);
     token = t; localStorage.setItem(TOKEN_KEY, t);
-    // keep the code in the URL fragment so "Add to Home Screen" carries it; fragments never reach the network
-    history.replaceState(null, '', location.pathname + '#token=' + encodeURIComponent(t));
-    start();
+    tidyAddress(); start();
   });
+  // The code stays out of the address, where a copied link, a bookmark or a screenshot would show it. Not in Safari on
+  // iPhone and iPad: a Home Screen app has a storage of its own there, and only the address carries the code to it.
+  function tidyAddress() {
+    history.replaceState(null, '', location.pathname + ('standalone' in navigator ? '#token=' + encodeURIComponent(token) : ''));
+  }
 
   // ---------------------------------------------------------------- utils
   const pad = (n) => String(n).padStart(2, '0');
@@ -526,8 +529,7 @@
   if (!token) showLogin(false);
   else {
     localStorage.setItem(TOKEN_KEY, token);
-    if (!qs.get('token') && !qs.get('t')) history.replaceState(null, '', location.pathname + '#token=' + encodeURIComponent(token));
-    start();
+    tidyAddress(); start();
   }
   window.addEventListener('resize', () => { if (window.innerWidth >= 1000) $('screenWrap').style.aspectRatio = ''; else if (canvas.width) $('screenWrap').style.aspectRatio = `${canvas.width} / ${canvas.height}`; });
 })();

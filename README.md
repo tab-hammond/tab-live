@@ -64,8 +64,8 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 ## Security model
 
 - **Never listens on all interfaces.** You list exact addresses, for example `127.0.0.1` plus your Tailscale IP. `0.0.0.0` and `::` are refused at startup. Addresses that come up late, like a VPN after boot, are retried until they bind.
-- **Access token.** 18 random bytes, generated on install and stored at `~/.config/tab-live/token` (mode 600), outside the repo. Every API call and the WebSocket need it. The UI keeps it in the URL *fragment* (`#token=…`), which browsers never send over the network, so Add to Home Screen keeps working. Comparisons are constant-time, and failed attempts are throttled per IP.
-- **Host header allow-list.** Blocks DNS-rebinding tricks.
+- **Access token.** 18 random bytes, generated on install and stored at `~/.config/tab-live/token` (mode 600), outside the repo. Every API call and the WebSocket need it. A link can bring it in the URL *fragment* (`#token=…`), which browsers never send over the network. The UI then stores it and takes it out of the address, except in Safari on iPhone and iPad, where Add to Home Screen needs it there. Comparisons are constant-time, and failed attempts are throttled per IP.
+- **Host header allow-list and Origin check.** Block DNS-rebinding tricks and WebSockets opened by other pages.
 - **Strict headers.** CSP, no framing, no referrer, no third-party assets.
 - **Chrome stays private.** The DevTools port stays on loopback, and only this server talks to it.
 

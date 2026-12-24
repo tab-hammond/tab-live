@@ -6,6 +6,7 @@
   "main": "server.js",
   "bin": { "tab-live": "server.js" },
   "scripts": {
+    "test": "node --test --test-concurrency=1 --test-force-exit test/*.test.mjs",
     "start": "node server.js",
     "check": "node --check server.js && node --check lib/cdp.js && node --check lib/browser.js && node --check public/app.js"
   },
